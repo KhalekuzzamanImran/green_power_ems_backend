@@ -23,7 +23,6 @@ class CustomUser(AbstractBaseUser, PermissionsMixin, BaseModel):
     date_joined = models.DateTimeField(_("date joined"), default=timezone.now)
     last_password_change_at = models.DateTimeField(default=timezone.now)
     token_version = models.PositiveIntegerField(default=0)
-    token_version = models.PositiveIntegerField(default=0)
 
     objects = CustomUserManager()
 
@@ -41,4 +40,3 @@ class CustomUser(AbstractBaseUser, PermissionsMixin, BaseModel):
     @property
     def full_name(self) -> str:
         return f"{self.first_name} {self.last_name}".strip()
-

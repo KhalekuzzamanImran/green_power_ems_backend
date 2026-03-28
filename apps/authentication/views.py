@@ -1,5 +1,7 @@
 from django.contrib.auth import get_user_model
+from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import generics, permissions, status
+from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -29,11 +31,43 @@ from apps.authentication.throttles import (
 
 User = get_user_model()
 
+MessageResponseSerializer = inline_serializer(
+    name="MessageResponse",
+    fields={"message": serializers.CharField()},
+)
+
+RegisterResponseSerializer = inline_serializer(
+    name="RegisterResponse",
+    fields={
+        "message": serializers.CharField(),
+        "user": UserSerializer(),
+    },
+)
+
+AuthTokenResponseSerializer = inline_serializer(
+    name="AuthTokenResponse",
+    fields={
+        "refresh": serializers.CharField(),
+        "access": serializers.CharField(),
+        "user": UserSerializer(),
+    },
+)
+
 
 class RegisterView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [AuthBurstRateThrottle, AuthSustainedRateThrottle]
 
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Register a user",
+        description="Creates a new user account and sends an email verification link.",
+        request=RegisterSerializer,
+        responses={
+            201: RegisterResponseSerializer,
+            400: OpenApiResponse(description="Validation failed."),
+        },
+    )
     def post(self, request, *args, **kwargs):
         serializer = RegisterSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -53,6 +87,16 @@ class VerifyEmailRequestView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [VerificationRateThrottle]
 
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Request verification email",
+        description="Resends the email verification link when the account exists and is not yet verified.",
+        request=EmailSerializer,
+        responses={
+            200: MessageResponseSerializer,
+            400: OpenApiResponse(description="Validation failed."),
+        },
+    )
     def post(self, request, *args, **kwargs):
         serializer = EmailSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -71,6 +115,16 @@ class VerifyEmailConfirmView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [VerificationRateThrottle]
 
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Confirm email verification",
+        description="Validates the verification token and marks the user email as verified.",
+        request=EmailVerificationConfirmSerializer,
+        responses={
+            200: MessageResponseSerializer,
+            400: OpenApiResponse(description="UID or token is invalid."),
+        },
+    )
     def post(self, request, *args, **kwargs):
         serializer = EmailVerificationConfirmSerializer(data=request.data or request.query_params)
         serializer.is_valid(raise_exception=True)
@@ -83,6 +137,16 @@ class LoginView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [AuthBurstRateThrottle, AuthSustainedRateThrottle]
 
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Log in",
+        description="Authenticates a verified user and returns access and refresh JWTs.",
+        request=LoginSerializer,
+        responses={
+            200: AuthTokenResponseSerializer,
+            401: OpenApiResponse(description="Credentials are invalid or the email is not verified."),
+        },
+    )
     def post(self, request, *args, **kwargs):
         serializer = LoginSerializer(data=request.data, context={"request": request})
         try:
@@ -107,6 +171,16 @@ class RefreshView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [AuthBurstRateThrottle, AuthSustainedRateThrottle]
 
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Refresh access token",
+        description="Validates the refresh token and returns a new access token.",
+        request=RefreshTokenSerializer,
+        responses={
+            200: AuthTokenResponseSerializer,
+            401: OpenApiResponse(description="Refresh token is invalid, expired, or revoked."),
+        },
+    )
     def post(self, request, *args, **kwargs):
         serializer = RefreshTokenSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -117,6 +191,17 @@ class RefreshView(APIView):
 class LogoutView(APIView):
     throttle_classes = [AuthBurstRateThrottle]
 
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Log out",
+        description="Blacklists the provided refresh token for the authenticated user.",
+        request=LogoutSerializer,
+        responses={
+            200: MessageResponseSerializer,
+            400: OpenApiResponse(description="Refresh token is invalid."),
+            401: OpenApiResponse(description="Authentication required."),
+        },
+    )
     def post(self, request, *args, **kwargs):
         serializer = LogoutSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
@@ -128,6 +213,16 @@ class LogoutView(APIView):
 class LogoutAllView(APIView):
     throttle_classes = [AuthBurstRateThrottle]
 
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Log out from all sessions",
+        description="Invalidates all issued JWTs for the authenticated user by incrementing the token version.",
+        request=LogoutAllSerializer,
+        responses={
+            200: MessageResponseSerializer,
+            401: OpenApiResponse(description="Authentication required."),
+        },
+    )
     def post(self, request, *args, **kwargs):
         serializer = LogoutAllSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
@@ -139,6 +234,17 @@ class LogoutAllView(APIView):
 class PasswordChangeView(APIView):
     throttle_classes = [AuthBurstRateThrottle]
 
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Change password",
+        description="Changes the authenticated user's password and invalidates existing JWTs.",
+        request=PasswordChangeSerializer,
+        responses={
+            200: MessageResponseSerializer,
+            400: OpenApiResponse(description="Validation failed."),
+            401: OpenApiResponse(description="Authentication required."),
+        },
+    )
     def post(self, request, *args, **kwargs):
         serializer = PasswordChangeSerializer(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
@@ -154,6 +260,16 @@ class PasswordResetRequestView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [PasswordResetRateThrottle]
 
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Request password reset",
+        description="Sends password reset instructions if the account exists.",
+        request=PasswordResetRequestSerializer,
+        responses={
+            200: MessageResponseSerializer,
+            400: OpenApiResponse(description="Validation failed."),
+        },
+    )
     def post(self, request, *args, **kwargs):
         serializer = PasswordResetRequestSerializer(data=request.data)
         serializer.is_valid(raise_exception=True)
@@ -172,6 +288,16 @@ class PasswordResetConfirmView(APIView):
     permission_classes = [permissions.AllowAny]
     throttle_classes = [PasswordResetRateThrottle]
 
+    @extend_schema(
+        tags=["Authentication"],
+        summary="Confirm password reset",
+        description="Validates the password reset token and sets a new password.",
+        request=PasswordResetConfirmSerializer,
+        responses={
+            200: MessageResponseSerializer,
+            400: OpenApiResponse(description="UID, token, or password is invalid."),
+        },
+    )
     def post(self, request, *args, **kwargs):
         serializer = PasswordResetConfirmSerializer(data=request.data or request.query_params)
         serializer.is_valid(raise_exception=True)
@@ -182,6 +308,32 @@ class PasswordResetConfirmView(APIView):
 
 class MeView(generics.RetrieveUpdateAPIView):
     serializer_class = MeSerializer
+
+    @extend_schema(
+        tags=["Profile"],
+        summary="Get current user profile",
+        responses={200: MeSerializer, 401: OpenApiResponse(description="Authentication required.")},
+    )
+    def get(self, request, *args, **kwargs):
+        return super().get(request, *args, **kwargs)
+
+    @extend_schema(
+        tags=["Profile"],
+        summary="Update current user profile",
+        request=MeSerializer,
+        responses={200: MeSerializer, 400: OpenApiResponse(description="Validation failed.")},
+    )
+    def put(self, request, *args, **kwargs):
+        return super().put(request, *args, **kwargs)
+
+    @extend_schema(
+        tags=["Profile"],
+        summary="Partially update current user profile",
+        request=MeSerializer,
+        responses={200: MeSerializer, 400: OpenApiResponse(description="Validation failed.")},
+    )
+    def patch(self, request, *args, **kwargs):
+        return super().patch(request, *args, **kwargs)
 
     def get_object(self):
         return self.request.user

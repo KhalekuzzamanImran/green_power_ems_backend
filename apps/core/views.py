@@ -1,5 +1,7 @@
 from django.db import connection
+from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import permissions, status
+from rest_framework import serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
@@ -7,6 +9,21 @@ from rest_framework.views import APIView
 class HealthCheckView(APIView):
     permission_classes = [permissions.AllowAny]
 
+    @extend_schema(
+        tags=["System"],
+        summary="Health check",
+        description="Checks application and database availability.",
+        responses={
+            200: inline_serializer(
+                name="HealthCheckResponse",
+                fields={
+                    "status": serializers.CharField(),
+                    "database": serializers.CharField(),
+                },
+            ),
+            503: OpenApiResponse(description="Database connectivity check failed."),
+        },
+    )
     def get(self, request, *args, **kwargs):
         with connection.cursor() as cursor:
             cursor.execute("SELECT 1")
@@ -19,4 +36,3 @@ class HealthCheckView(APIView):
             },
             status=status.HTTP_200_OK,
         )
-

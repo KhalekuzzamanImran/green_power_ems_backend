@@ -44,6 +44,7 @@ INSTALLED_APPS = [
 
     'rest_framework',
     'rest_framework_simplejwt.token_blacklist',
+    'drf_spectacular',
 
     'apps.accounts',
     'apps.core',
@@ -117,6 +118,7 @@ REST_FRAMEWORK = {
     'DEFAULT_AUTHENTICATION_CLASSES': (
         'apps.authentication.jwt.VersionedJWTAuthentication',
     ),
+    'DEFAULT_SCHEMA_CLASS': 'drf_spectacular.openapi.AutoSchema',
     'DEFAULT_THROTTLE_RATES': {
         'auth_burst': '10/minute',
         'auth_sustained': '100/day',
@@ -131,6 +133,23 @@ SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
     "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
     "AUTH_HEADER_TYPES": ("Bearer",),
+}
+
+SPECTACULAR_SETTINGS = {
+    'TITLE': 'Green Power EMS Backend API',
+    'DESCRIPTION': 'Authentication and system endpoints for the Green Power EMS backend.',
+    'VERSION': '1.0.0',
+    'SERVE_INCLUDE_SCHEMA': False,
+    'SWAGGER_UI_SETTINGS': {
+        'deepLinking': True,
+        'displayRequestDuration': True,
+        'persistAuthorization': True,
+    },
+    'TAGS': [
+        {'name': 'System', 'description': 'System and service health endpoints.'},
+        {'name': 'Authentication', 'description': 'Registration, login, session, and password flows.'},
+        {'name': 'Profile', 'description': 'Authenticated user profile endpoints.'},
+    ],
 }
 
 # Internationalization
@@ -151,7 +170,18 @@ USE_TZ = True
 STATIC_URL = 'static/'
 
 # env settings
-DJANGO_API_BASE_URL = os.getenv("DJANGO_API_BASE_URL")
+DJANGO_API_BASE_URL = os.getenv("DJANGO_API_BASE_URL", "http://127.0.0.1:8000" if DEBUG else "")
 DJANGO_FRONTEND_VERIFY_EMAIL_URL = os.getenv("DJANGO_FRONTEND_VERIFY_EMAIL_URL")
-DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL")
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "noreply@localhost")
 DJANGO_FRONTEND_PASSWORD_RESET_URL = os.getenv("DJANGO_FRONTEND_PASSWORD_RESET_URL")
+
+EMAIL_BACKEND = os.getenv(
+    "EMAIL_BACKEND",
+    "django.core.mail.backends.console.EmailBackend" if DEBUG else "django.core.mail.backends.smtp.EmailBackend",
+)
+EMAIL_HOST = os.getenv("EMAIL_HOST", "localhost")
+EMAIL_PORT = int(os.getenv("EMAIL_PORT", "25"))
+EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
+EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
+EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "false").lower() == "true"
+EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "false").lower() == "true"
