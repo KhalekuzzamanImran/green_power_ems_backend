@@ -1,4 +1,8 @@
+from urllib.parse import urlencode
+
+from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.http import HttpResponseRedirect
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 from rest_framework import generics, permissions, status
 from rest_framework import serializers
@@ -20,7 +24,12 @@ from apps.authentication.serializers import (
     RegisterSerializer,
     UserSerializer,
 )
-from apps.authentication.services import log_auth_event, send_password_reset_email, send_verification_email
+from apps.authentication.services import (
+    can_send_verification_email,
+    log_auth_event,
+    send_password_reset_email,
+    send_verification_email,
+)
 from apps.authentication.throttles import (
     AuthBurstRateThrottle,
     AuthSustainedRateThrottle,
@@ -90,7 +99,7 @@ class VerifyEmailRequestView(APIView):
     @extend_schema(
         tags=["Authentication"],
         summary="Request verification email",
-        description="Resends the email verification link when the account exists and is not yet verified.",
+        description="Resends the email verification link when the account exists, is not yet verified, and is outside the resend cooldown.",
         request=EmailSerializer,
         responses={
             200: MessageResponseSerializer,
@@ -102,11 +111,29 @@ class VerifyEmailRequestView(APIView):
         serializer.is_valid(raise_exception=True)
         email = serializer.validated_data["email"]
         user = User.objects.filter(email__iexact=email, is_active=True).first()
+
+        if user and user.is_verified:
+            return Response(
+                {"message": "This email address is already verified. You can sign in."},
+                status=status.HTTP_200_OK,
+            )
+
+        if user and not user.is_verified and not can_send_verification_email(user):
+            return Response(
+                {"message": "A verification email was sent recently. Please wait before requesting another link."},
+                status=status.HTTP_200_OK,
+            )
+
         if user and not user.is_verified:
             send_verification_email(user, request=request)
             log_auth_event(request, AuthEvent.Event.VERIFICATION_RESENT, user=user)
+            return Response(
+                {"message": "A verification email has been sent."},
+                status=status.HTTP_200_OK,
+            )
+
         return Response(
-            {"message": "If the account exists, a verification email has been sent."},
+            {"message": "If the account exists and still needs verification, a verification email has been sent."},
             status=status.HTTP_200_OK,
         )
 
@@ -131,6 +158,16 @@ class VerifyEmailConfirmView(APIView):
         user = serializer.save()
         log_auth_event(request, AuthEvent.Event.EMAIL_VERIFIED, user=user)
         return Response({"message": "Email verified successfully."}, status=status.HTTP_200_OK)
+
+    def get(self, request, *args, **kwargs):
+        params = {
+            "uid": request.query_params.get("uid", ""),
+            "token": request.query_params.get("token", ""),
+        }
+        frontend_url = settings.DJANGO_FRONTEND_VERIFY_EMAIL_URL
+        if frontend_url:
+            return HttpResponseRedirect(f"{frontend_url}?{urlencode(params)}")
+        return HttpResponseRedirect(f"/verify-email/confirm?{urlencode(params)}")
 
 
 class LoginView(APIView):
@@ -304,6 +341,16 @@ class PasswordResetConfirmView(APIView):
         user = serializer.save()
         log_auth_event(request, AuthEvent.Event.PASSWORD_RESET_COMPLETED, user=user)
         return Response({"message": "Password has been reset successfully."}, status=status.HTTP_200_OK)
+
+    def get(self, request, *args, **kwargs):
+        params = {
+            "uid": request.query_params.get("uid", ""),
+            "token": request.query_params.get("token", ""),
+        }
+        frontend_url = settings.DJANGO_FRONTEND_PASSWORD_RESET_URL
+        if frontend_url:
+            return HttpResponseRedirect(f"{frontend_url}?{urlencode(params)}")
+        return HttpResponseRedirect(f"/password/reset/confirm?{urlencode(params)}")
 
 
 class MeView(generics.RetrieveUpdateAPIView):

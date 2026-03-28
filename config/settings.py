@@ -10,14 +10,17 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
-from pathlib import Path
-from dotenv import load_dotenv
 import os
+from pathlib import Path
+
+from dotenv import load_dotenv
 
 load_dotenv()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
+FRONTEND_DIST_DIR = BASE_DIR / "frontend" / "dist"
+FRONTEND_ASSETS_DIR = FRONTEND_DIST_DIR / "assets"
 
 
 # Quick-start development settings - unsuitable for production
@@ -67,7 +70,7 @@ ROOT_URLCONF = 'config.urls'
 TEMPLATES = [
     {
         'BACKEND': 'django.template.backends.django.DjangoTemplates',
-        'DIRS': [],
+        'DIRS': [FRONTEND_DIST_DIR],
         'APP_DIRS': True,
         'OPTIONS': {
             'context_processors': [
@@ -168,12 +171,21 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
 STATIC_URL = 'static/'
+STATICFILES_DIRS = [
+    ("assets", FRONTEND_ASSETS_DIR),
+]
 
 # env settings
 DJANGO_API_BASE_URL = os.getenv("DJANGO_API_BASE_URL", "http://127.0.0.1:8000" if DEBUG else "")
-DJANGO_FRONTEND_VERIFY_EMAIL_URL = os.getenv("DJANGO_FRONTEND_VERIFY_EMAIL_URL")
 DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL", "noreply@localhost")
-DJANGO_FRONTEND_PASSWORD_RESET_URL = os.getenv("DJANGO_FRONTEND_PASSWORD_RESET_URL")
+DJANGO_FRONTEND_VERIFY_EMAIL_URL = os.getenv(
+    "DJANGO_FRONTEND_VERIFY_EMAIL_URL",
+    f"{DJANGO_API_BASE_URL.rstrip('/')}/verify-email/confirm" if DJANGO_API_BASE_URL else "",
+)
+DJANGO_FRONTEND_PASSWORD_RESET_URL = os.getenv(
+    "DJANGO_FRONTEND_PASSWORD_RESET_URL",
+    f"{DJANGO_API_BASE_URL.rstrip('/')}/password/reset/confirm" if DJANGO_API_BASE_URL else "",
+)
 
 EMAIL_BACKEND = os.getenv(
     "EMAIL_BACKEND",
@@ -185,3 +197,6 @@ EMAIL_HOST_USER = os.getenv("EMAIL_HOST_USER", "")
 EMAIL_HOST_PASSWORD = os.getenv("EMAIL_HOST_PASSWORD", "")
 EMAIL_USE_TLS = os.getenv("EMAIL_USE_TLS", "false").lower() == "true"
 EMAIL_USE_SSL = os.getenv("EMAIL_USE_SSL", "false").lower() == "true"
+EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS = int(
+    os.getenv("EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS", "300")
+)

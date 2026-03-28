@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from datetime import timedelta
 from urllib.parse import urlencode
 
 from django.conf import settings
 from django.contrib.auth.tokens import default_token_generator
 from django.core.mail import send_mail
 from django.urls import reverse
+from django.utils import timezone
 from django.utils.http import urlsafe_base64_encode
 from django.utils.encoding import force_bytes
 
@@ -39,6 +41,27 @@ def build_email_action_url(request, frontend_url: str | None, fallback_route: st
     if api_base:
         return f"{api_base.rstrip('/')}{reverse(fallback_route)}?{urlencode(params)}"
     return f"{reverse(fallback_route)}?{urlencode(params)}"
+
+
+def can_send_verification_email(user) -> bool:
+    cooldown_seconds = settings.EMAIL_VERIFICATION_RESEND_COOLDOWN_SECONDS
+    if cooldown_seconds <= 0:
+        return True
+
+    latest_sent_at = (
+        AuthEvent.objects.filter(
+            user=user,
+            event__in=[AuthEvent.Event.REGISTERED, AuthEvent.Event.VERIFICATION_RESENT],
+        )
+        .order_by("-created_at")
+        .values_list("created_at", flat=True)
+        .first()
+    )
+
+    if latest_sent_at is None:
+        return True
+
+    return latest_sent_at <= timezone.now() - timedelta(seconds=cooldown_seconds)
 
 
 def send_verification_email(user, request=None) -> None:
@@ -83,4 +106,3 @@ def send_password_reset_email(user, request=None) -> None:
         from_email=settings.DEFAULT_FROM_EMAIL,
         recipient_list=[user.email],
     )
-
