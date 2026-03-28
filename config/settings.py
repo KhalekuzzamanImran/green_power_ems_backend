@@ -11,6 +11,10 @@ https://docs.djangoproject.com/en/6.0/ref/settings/
 """
 
 from pathlib import Path
+from dotenv import load_dotenv
+import os
+
+load_dotenv()
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
 BASE_DIR = Path(__file__).resolve().parent.parent
@@ -38,11 +42,13 @@ INSTALLED_APPS = [
     'django.contrib.messages',
     'django.contrib.staticfiles',
 
+    'rest_framework',
+    'rest_framework_simplejwt.token_blacklist',
+
     'apps.accounts',
     'apps.core',
     'apps.authentication',
     'apps.audit',
-    'apps.health'
 ]
 
 MIDDLEWARE = [
@@ -107,6 +113,25 @@ AUTH_PASSWORD_VALIDATORS = [
 
 AUTH_USER_MODEL = "accounts.CustomUser"
 
+REST_FRAMEWORK = {
+    'DEFAULT_AUTHENTICATION_CLASSES': (
+        'apps.authentication.jwt.VersionedJWTAuthentication',
+    ),
+    'DEFAULT_THROTTLE_RATES': {
+        'auth_burst': '10/minute',
+        'auth_sustained': '100/day',
+        'password_reset': '5/hour',
+        'verification': '5/hour',
+    },
+}
+
+from datetime import timedelta
+
+SIMPLE_JWT = {
+    "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
+    "AUTH_HEADER_TYPES": ("Bearer",),
+}
 
 # Internationalization
 # https://docs.djangoproject.com/en/6.0/topics/i18n/
@@ -124,3 +149,9 @@ USE_TZ = True
 # https://docs.djangoproject.com/en/6.0/howto/static-files/
 
 STATIC_URL = 'static/'
+
+# env settings
+DJANGO_API_BASE_URL = os.getenv("DJANGO_API_BASE_URL")
+DJANGO_FRONTEND_VERIFY_EMAIL_URL = os.getenv("DJANGO_FRONTEND_VERIFY_EMAIL_URL")
+DEFAULT_FROM_EMAIL = os.getenv("DEFAULT_FROM_EMAIL")
+DJANGO_FRONTEND_PASSWORD_RESET_URL = os.getenv("DJANGO_FRONTEND_PASSWORD_RESET_URL")
